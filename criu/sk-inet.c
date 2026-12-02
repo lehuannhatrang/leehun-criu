@@ -1074,8 +1074,18 @@ int inet_bind(int sk, struct inet_sk_info *ii)
 	}
 
 	if (bind(sk, (struct sockaddr *)&addr, addr_size) == -1) {
-		pr_perror("Can't bind inet socket (id %d)", ii->ie->id);
-		return -1;
+		/*
+		 * The source address in the image is the pod IP of the node the
+		 * checkpoint was taken on. After a migration the restore node
+		 * gives the pod a different IP and the bind fails with
+		 * EADDRNOTAVAIL. Leave the socket unbound and let the restore
+		 * continue instead of aborting it.
+		 *
+		 * v4.3 added CR_PLUGIN_HOOK__UPDATE_INETSK, which lets a plugin
+		 * rewrite the address before this point; moving to that hook
+		 * would remove the need for this.
+		 */
+		pr_warn("Can't bind inet socket (id %d): %s\n", ii->ie->id, strerror(errno));
 	}
 
 	if (rst_freebind) {
